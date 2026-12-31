@@ -329,5 +329,5 @@ fi
 if [ -n "$PW" ]; then
   printf '\n관리자 화면  https://%s/#admin\n아이디       admin\n비밀번호     %s\n\n비밀번호는 다시 보여 주지 않습니다. 지금 적어 두세요.\n' "$DOMAIN" "$PW"
 fi
-if [ -n "$REPO" ]; then printf '\n깃허브 저장소와 연결했습니다. 새 판이 올라오면 3분 안에 스스로 받습니다.\n%s\n%s\n' "$REPO" "${git_msg:-}"; fi
+if [ -n "$REPO" ]; then printf '\n깃허브 저장소와 연결했습니다. 3분마다 확인해서 새 판을 스스로 받습니다.\n%s\n%s\n' "$REPO" "${git_msg:-}"; fi
 printf '%s\n' "$line"
