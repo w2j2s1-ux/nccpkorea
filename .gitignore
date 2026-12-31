@@ -1,0 +1,7 @@
+node_modules/
+__pycache__/
+*.pyc
+platform/data/
+db.json
+backup-*.json
+.DS_Store

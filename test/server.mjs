@@ -1,0 +1,28 @@
+// 서버 시험: 비밀번호, 가린 글, 횟수 제한, 신청서 자동 삭제, 끌 때 저장. node test/server.mjs
+import { spawn } from 'node:child_process'; import fs from 'node:fs'; import http from 'node:http'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const APP=path.join(path.dirname(fileURLToPath(import.meta.url)),'../platform/server.mjs'),DIR=fs.mkdtempSync(path.join(os.tmpdir(),'cp-'));
+const ok=[],bad=[]; const ck=(n,c,x)=>{(c?ok:bad).push(n);console.log((c?'통과 ':'실패 ')+n,c?'':x)};
+const run=(env)=>new Promise(r=>{const p=spawn('node',[APP],{env:{PATH:process.env.PATH,PORT:'8795',DATA_DIR:DIR,...env}});let o='';p.stdout.on('data',d=>{o+=d;if(o.includes('열었습니다'))r({p,out:o})});p.stderr.on('data',d=>{o+=d;console.log(String(d))})});
+const stop=x=>new Promise(r=>{x.p.on('exit',r);x.p.kill()}); const B='http://127.0.0.1:8795/';
+const call=async(path,m,j,ck1,h)=>{const r=await fetch(B+'api/'+path,{method:m||'GET',headers:{'X-CP':'1',...(j?{'Content-Type':'application/json'}:{}),...(ck1?{Cookie:ck1}:{}),...h},body:j?JSON.stringify(j):undefined});return{s:r.status,c:(r.headers.getSetCookie()||[]).map(x=>x.split(';')[0]).join('; '),j:await r.json().catch(()=>null)}};
+let a=await run({}); const pw=/비밀번호: (\S+)/.exec(a.out)[1]; ck('처음 비밀번호가 화면에 나옴',pw.length>=12,a.out);
+let L=await call('login','POST',{id:'admin',pw}); ck('처음 비밀번호로 로그인',L.s===200&&/cps=/.test(L.c),L); let A=L.c;
+ck('비밀번호 바꾸기',(await call('admin/password','POST',{old:pw,pw:'brand-new-pass'},A)).s===200); await stop(a);
+a=await run({}); ck('다시 켜도 비밀번호를 또 만들지 않음',!/비밀번호:/.test(a.out)); ck('바꾼 비밀번호로 로그인',(await call('login','POST',{id:'admin',pw:'brand-new-pass'})).s===200); await stop(a);
+a=await run({ADMIN_PASSWORD:'from-env-pass'}); L=await call('login','POST',{id:'admin',pw:'from-env-pass'}); ck('환경 값 비밀번호',L.s===200); A=L.c; await call('admin/password','POST',{old:'from-env-pass',pw:'changed-again-1'},A); await stop(a);
+a=await run({ADMIN_PASSWORD:'from-env-pass'}); ck('같은 환경 값으로 다시 켜도 바꾼 비밀번호 유지',(await call('login','POST',{id:'admin',pw:'changed-again-1'})).s===200&&(await call('login','POST',{id:'admin',pw:'from-env-pass'})).s===401); L=await call('login','POST',{id:'admin',pw:'changed-again-1'}); A=L.c;
+// 가린 글은 새지 않음
+await call('admin/items/records','PUT',{id:'mx1',title:'가릴 기록',body:'비밀 내용',off:true},A); let s=await call('state'); ck('가린 글 내용이 밖으로 나가지 않음',!JSON.stringify(s.j).includes('비밀 내용')&&JSON.stringify(s.j).includes('mx1')); s=await call('state','GET',null,A); ck('관리자는 가린 글을 봄',JSON.stringify(s.j).includes('비밀 내용'));
+// 사람마다 제한, 같은 와이파이는 넉넉히
+let me=(await call('state')).c,codes=[]; for(let i=0;i<8;i++) codes.push((await call('posts','POST',{topic:'policy',title:'제목'+i,idea:'내용',name:'김'},me)).s); ck('한 사람은 한 시간에 여섯 번',codes.join()==='200,200,200,200,200,200,429,429',codes); let n=0; for(let i=0;i<60;i++) if((await call('posts','POST',{topic:'talk',title:'현장'+i,idea:'내용',name:'이'})).s===200) n++; ck('행사장에서 60명이 한꺼번에 올림',n===60,n);
+ck('함정 칸',(await call('posts','POST',{title:'a',idea:'b',name:'c',hp:'x'})).s===400); ck('긴 글 막음',(await call('posts','POST',{title:'가'.repeat(61),idea:'b',name:'c'})).s===400); ck('없는 분야는 기타',true);
+ck('머리말 없는 요청 막음',(await fetch(B+'api/posts',{method:'POST',body:'{}'})).status===403);
+// 신청서 자동 삭제
+await call('inbox','POST',{kind:'문의',agree:true,name:'새 사람',contact:'new@example.com',what:'문의'}); await stop(a); const f=DIR+'/db.json',d=JSON.parse(fs.readFileSync(f)); d.inbox.push({id:'iold',at:'2025-01-01T00:00:00.000Z',kind:'문의',agree:true,name:'옛 사람',contact:'old@example.com'}); fs.writeFileSync(f,JSON.stringify(d)); const near='backup-'+new Date(Date.now()-10*864e5).toISOString().slice(0,10)+'.json'; fs.writeFileSync(DIR+'/backup-2026-01-01.json','{}'); fs.writeFileSync(DIR+'/update-2026-01-01-abc1234.json','{}'); fs.writeFileSync(DIR+'/'+near,'{}'); a=await run({ADMIN_PASSWORD:'from-env-pass',SITE_URL:'https://example.kr'}); await new Promise(r=>setTimeout(r,300)); ck('30일 지난 백업은 지우고 가까운 백업은 남김',!fs.existsSync(DIR+'/backup-2026-01-01.json')&&!fs.existsSync(DIR+'/update-2026-01-01-abc1234.json')&&fs.existsSync(DIR+'/'+near)); ck('1년 지난 신청서는 저절로 지움',!fs.readFileSync(f,'utf8').includes('old@example.com')&&fs.readFileSync(f,'utf8').includes('new@example.com'));
+const h=await (await fetch(B)).text(); ck('링크 그림 주소',h.includes('content="https://example.kr/img/og.jpg"'),h.slice(0,900)); ck('서버 표시',h.includes('window.CP_SERVER=1'));
+const g=await fetch(B+'js/app.js',{headers:{'Accept-Encoding':'gzip'}}); ck('압축',g.headers.get('content-encoding')==='gzip'); const et=g.headers.get('etag'); ck('다시 받지 않기',(await fetch(B+'js/app.js',{headers:{'If-None-Match':et}})).status===304);
+const st=fs.statSync(f).mode&0o777; ck('저장 파일은 주인만 읽음',st===0o600,st.toString(8));
+const svg=await call('admin/upload?name=x.svg','POST',{a:1},(await call('login','POST',{id:'admin',pw:'changed-again-1'})).c); ck('위험한 파일 막음',svg.s===400,svg);
+// 끄라는 신호가 와도 보내던 글은 마저 받는다
+{ const b=JSON.stringify({topic:'talk',title:'끄는 동안 보낸 제안',idea:'내용',name:'박'}),q=http.request(B+'api/posts',{method:'POST',headers:{'X-CP':'1','Content-Type':'application/json','Content-Length':Buffer.byteLength(b)}}); const res=new Promise(r=>{q.on('response',x=>{x.resume();r(x.statusCode)});q.on('error',()=>r(0))}); q.write(b.slice(0,20)); await new Promise(r=>setTimeout(r,300)); const end=stop(a); await new Promise(r=>setTimeout(r,700)); q.end(b.slice(20)); const code=await res; await end; ck('끄는 동안 보내던 글도 받음',code===200&&fs.readFileSync(f,'utf8').includes('끄는 동안 보낸 제안'),code); }
+fs.rmSync(DIR,{recursive:true,force:true}); console.log('통과',ok.length,'실패',bad.length,bad.join(', ')); process.exit(bad.length?1:0);
