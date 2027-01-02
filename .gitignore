@@ -4,4 +4,5 @@ __pycache__/
 platform/data/
 db.json
 backup-*.json
+stats*.json
 .DS_Store

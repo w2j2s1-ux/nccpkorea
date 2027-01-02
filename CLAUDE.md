@@ -4,7 +4,7 @@ nccpkorea.org(시민참여기본법 플랫폼)의 화면과 서버. 국가시민
 
 ## 올리지 않는 것
 
-이 저장소는 누구나 볼 수 있다. 휴대전화 번호, 개인 메일, 비밀번호, 신청서와 백업(`db.json`, `backup-*.json`), 클라우드 계정과 프로젝트 이름, 문서 편집 링크는 올리지 않는다. 연락처는 추진위원회 메일(nccpkorea@gmail.com)만 쓴다.
+이 저장소는 누구나 볼 수 있다. 휴대전화 번호, 개인 메일, 비밀번호, 신청서와 백업(`db.json`, `backup-*.json`), 방문 통계(`stats.json`), 클라우드 계정과 프로젝트 이름, 문서 편집 링크는 올리지 않는다. 연락처는 추진위원회 메일(nccpkorea@gmail.com)만 쓴다.
 
 ## 고치는 순서
 
@@ -23,8 +23,8 @@ nccpkorea.org(시민참여기본법 플랫폼)의 화면과 서버. 국가시민
 
 ## 파일
 
-- `platform/server.mjs`: 공개 화면, 제안, 응원, 투표, 신청서, 관리 화면이 쓰는 주소(`/api/…`). 글은 `DATA_DIR/db.json` 한 파일에 저장한다.
-- `platform/public/js/app.js`: 화면과 주소(`#home`, `#bill`, `#propose` 등). `admin.js`: 관리 화면. `store.js`: 저장하는 곳. 서버가 있으면 서버에, Claude 페이지에서는 그 저장 기능에, 둘 다 없으면 메일 복사로 바뀐다.
+- `platform/server.mjs`: 공개 화면, 제안, 응원, 투표, 신청서, 관리 화면이 쓰는 주소(`/api/…`). 글은 `DATA_DIR/db.json` 한 파일에 저장한다. 방문과 내려받기 수는 `DATA_DIR/stats.json`에 날마다 숫자로만 남긴다. 이 파일은 없거나 깨져도 서버가 켜져야 한다.
+- `platform/public/js/app.js`: 화면과 주소(`#home`, `#bill`, `#propose` 등). `admin.js`: 관리 화면. 화면을 새로 만들면 여기 `SCREEN`에 이름을 더해야 통계에 이름이 나온다. `store.js`: 저장하는 곳. 서버가 있으면 서버에, Claude 페이지에서는 그 저장 기능에, 둘 다 없으면 메일 복사로 바뀐다.
 - `platform/public/css/site.css`: 색과 글꼴. `photos/이름.webp`는 큰 사진, `이름-s.webp`는 작은 사진.
 - 서버가 나라 밖에 있으면 `PLACE` 값이 있고 동의 칸과 처리방침 '보관' 항목이 나온다.
 

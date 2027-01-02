@@ -1,4 +1,4 @@
-"""사람처럼 눌러 보는 시험: 제안, 공감, 댓글, 응원, 투표, 신청, 관리 화면. python3 test/screens.py"""
+"""사람처럼 눌러 보는 시험: 제안, 공감, 댓글, 응원, 투표, 신청, 관리 화면, 통계. python3 test/screens.py"""
 import json,os,re
 from common import *
 from playwright.sync_api import sync_playwright
@@ -55,4 +55,28 @@ with sync_playwright() as p:
     c.evaluate("location.hash='#book'"); c.wait_for_timeout(700); c.click('.vw >> text=다음'); c.wait_for_timeout(700); c.click('.vw >> text=다음'); c.wait_for_timeout(700); ck('책 두 쪽씩',c.inner_text('.vw output')=='4–5 / 68',c.inner_text('.vw output')); c.screenshot(path=SHOTS+'f-book.png')
     c.evaluate("location.hash='#photos'"); c.wait_for_timeout(700); c.locator('.gal').nth(1).locator('button').nth(1).click(); c.wait_for_timeout(500); ck('사진 크게',c.inner_text('#lb .num')=='2 / 34',c.inner_text('#lb .num')); c.keyboard.press('ArrowRight'); c.wait_for_timeout(200); ck('화살표로 넘김',c.inner_text('#lb .num')=='3 / 34'); c.screenshot(path=SHOTS+'f-lb.png'); c.keyboard.press('Escape')
     a.click('#menuBtn'); a.wait_for_timeout(300); a.screenshot(path=SHOTS+'f-menu.png'); a.click('#menu >> text=단체'); a.wait_for_timeout(400); ck('메뉴 이동',a.url.endswith('#orgs') and not a.evaluate("document.getElementById('menu').open"))
+    # 분야 이름
+    for h in ('home','write','bill'):
+        a.evaluate("h=>{location.hash=h}",'#'+h); a.wait_for_timeout(500); ck(h+' 민주시민교육','민주시민교육' in a.inner_text('main') and a.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+    # 통계: 시험 크롬은 로봇으로 보고 세지 않으므로 여느 브라우저 이름으로 들어온다
+    def stat(): d.click('.adm nav >> text=통계'); d.wait_for_timeout(700); return d.evaluate("()=>({v:[...document.querySelectorAll('.kp b')].map(x=>x.textContent),t:Object.fromEntries([...document.querySelectorAll('#adBody>.nt tbody tr')].map(r=>[r.children[0].textContent,[...r.children].slice(1).map(x=>x.textContent)])),m:document.querySelector('.tri').innerText,r:document.querySelector('.ro').innerText})")
+    s=stat(); ck('로봇과 관리자는 세지 않음',s['v']==['0','–','0','0'] and s['t']['내려받기'][0]=='0',s)
+    PH='Mozilla/5.0 (Linux; Android 14; SM-S918N) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.0.0 Mobile Safari/537.36;KAKAOTALK 2510500'; PC='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36'
+    def visitor(ua,ref,w,h):
+        c=b.new_context(viewport={'width':w,'height':h},user_agent=ua,is_mobile=w<600,has_touch=w<600,accept_downloads=True); fonts(c); g=c.new_page(); g.on('pageerror',lambda e: er.append(str(e)[:300])); g.goto(B+'#home',referer=ref); g.wait_for_timeout(700); return g
+    u=visitor(PH,None,390,844); w=visitor(PC,'https://search.naver.com/search?q=1',1280,860); w.reload(); w.wait_for_timeout(600)
+    for h in ('bill','bill-a10','bill-a11','files'): w.evaluate("h=>{location.hash=h}",'#'+h); w.wait_for_timeout(300)
+    for _ in range(2):
+        with w.expect_download(): w.locator('.fl li',has_text='23문 23답 인쇄용').locator('a.btn').click()
+    u.evaluate("location.hash='#write'"); u.wait_for_timeout(300); u.check('[name=topic][value=learn]',force=True); u.fill('#p-t','학교 수업'); u.fill('#p-i','수업에서 조례를 제안해 보면 좋겠어요.'); u.fill('#p-n','새싹'); u.check('[name=abroad]') if u.locator('[name=abroad]').count() else None; u.click('text=제안 올리기'); u.wait_for_timeout(700); ck('제안에 분야 이름','민주시민교육' in u.inner_text('main')); pid=u.url.split('#proposal-')[1]
+    w.evaluate("h=>{location.hash=h}",'#proposal-'+pid); w.reload(); w.wait_for_timeout(600); w.click('.like'); w.wait_for_timeout(300); w.fill('#c-t','좋아요, 함께해요.'); w.fill('#c-n','나무'); w.click('text=댓글 남기기'); w.wait_for_timeout(500)
+    s=stat(); ck('방문자 두 명',s['v']==['2','–','2','2'],s['v']); ck('본 화면과 내려받기',[s['t'][k][0] for k in ('본 화면','내려받기','받은 사람')]==['9','1','1'],s['t']); ck('참여 수',[s['t'][k][0] for k in ('제안','댓글','공감','응원','투표','신청서','참여한 사람')]==['1','1','1','1','1','1','3'],s['t'])
+    ck('들어온 곳','카카오톡' in s['m'] and '네이버' in s['m'],s['m']); ck('파일 이름','23문 23답 인쇄용' in s['m'],s['m']); ck('오늘 수를 먼저 보여 줌',s['r'].startswith('2명'),s['r']); d.screenshot(path=SHOTS+'f-stat.png',full_page=True)
+    d.click('.adm nav >> text=내보내기'); d.wait_for_timeout(200); O={}
+    for n in ('댓글','참여한 사람','방문자','내려받기'):
+        with d.expect_download() as dd: d.click('#adBody >> text="'+n+'"')
+        O[n]=open(dd.value.path(),encoding='utf-8-sig').read()
+    ck('댓글 내보내기','학교 수업,나무,"좋아요, 함께해요."' in O['댓글'],O['댓글']); ck('참여한 사람 내보내기',all(x in O['참여한 사람'] for x in ('제안,새싹','댓글,나무','홍길동','hong@example.com','응원,별')),O['참여한 사람']); ck('방문자 내보내기',O['방문자'].split('\n')[1].split(',')[1:]==['2','1','9','1','1','1','1','1','1','1','1','3'],O['방문자']); ck('내려받기 내보내기','23문 23답 인쇄용,files/book-print.pdf,1,' in O['내려받기'],O['내려받기'])
+    with d.expect_download() as dd: d.click('#adBody >> text="전체 백업"')
+    j=json.load(open(dd.value.path(),encoding='utf-8')); ck('백업에 통계도 들어감',j['stats']['join']['sum']['posts']==1)
     b.close(); ck.done(er)

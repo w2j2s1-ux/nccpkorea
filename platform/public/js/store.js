@@ -30,7 +30,7 @@
     const api = async (path, o) => {
       o = o || {}; let r;
       const h = Object.assign({ 'X-CP': '1' }, o.json !== undefined ? { 'Content-Type': 'application/json' } : {}, o.headers);
-      try { r = await fetch('api/' + path, { method: o.method || (o.json !== undefined || o.body ? 'POST' : 'GET'), credentials: 'same-origin', headers: h, body: o.json !== undefined ? JSON.stringify(o.json) : o.body }); }
+      try { r = await fetch('api/' + path, { method: o.method || (o.json !== undefined || o.body ? 'POST' : 'GET'), credentials: 'same-origin', headers: h, body: o.json !== undefined ? JSON.stringify(o.json) : o.body, keepalive: !!o.keep }); }
       catch (e) { throw fail('서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.', e); }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) { if (r.status === 401 && S.admin) { S.admin = false; tell('me'); } throw fail(j.error || '저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.'); }
@@ -52,6 +52,9 @@
     S.logout = () => act('logout', { json: {} });
     S.passwd = (old, pw) => api('admin/password', { json: { old, pw } });
     S.inbox = async () => (await api('admin/inbox')).items;
+    S.stats = () => api('admin/stats');
+    /* 어떤 화면을 열었는지 알린다. 답은 기다리지 않는다 */
+    S.seen = (v, r) => { api('view', { json: { v, r }, keep: true }).catch(() => {}); };
     S.desk = (id, m) => api('admin/inbox/' + id, { method: 'PATCH', json: m });
     S.unbox = id => api('admin/inbox/' + id, { method: 'DELETE', json: {} });
     S.mark = (id, m) => act('admin/marks/' + id, { method: 'PATCH', json: m });
